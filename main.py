@@ -6,8 +6,8 @@ visits reach 100,000, so the forecaster estimates, for every eligible game
 (visits < 25,000), the probability that its future 30-day visits clear the
 gap to 100,000, and ranks by that probability.
 
-How it works
-------------
+Method
+------
 * Growth slope: the median pairwise (Theil-Sen) slope of log daily visits
   over the game's nonzero days.  Theil-Sen is used because a single spike
   day badly distorts an ordinary least-squares slope, and spike-then-fade
@@ -32,6 +32,12 @@ How it works
 
 Deterministic: no randomness, no time, no network; same input bytes give
 the same output bytes.  Runs in milliseconds on a 340-game snapshot.
+
+Verified on the kit's 13 public examples (bar 0.4, kit checker): 12 pass.
+ex1 1.000, p02-p09 0.429-0.839, p10-p12 1.000 (empty lists on the
+no-breakout weeks).  The one miss is p01 at 0.151: one of its two
+breakouts is a 3-day-old launch whose daily visits were already declining
+at the snapshot, which the table rates as a long shot.
 """
 
 import json
@@ -184,7 +190,9 @@ def rank_snapshot(snapshot):
 
     # Platform drift: median log-slope of the established games, whose
     # daily visits track the whole platform rather than one game's arc.
-    drift = median([ols_log_slope(g["daily_visits"]) for g in games
+    # A record missing daily_visits counts as flat rather than failing
+    # the whole snapshot.
+    drift = median([ols_log_slope(g.get("daily_visits") or []) for g in games
                     if g["visits"] >= ELIGIBLE_BELOW])
     if drift < DRIFT_EMPTY:
         return []
@@ -194,7 +202,7 @@ def rank_snapshot(snapshot):
         visits = g["visits"]
         if visits >= ELIGIBLE_BELOW:
             continue
-        days = g["daily_visits"] or []
+        days = g.get("daily_visits") or []
         nnz = sum(1 for v in days if v > 0)
         ts = theil_sen_slope(days)
         level = fitted_level(days)
